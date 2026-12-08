@@ -4885,8 +4885,11 @@ function uthRailHTML() {
     const step = (k, name) => `<div class="bj-side"><span role="button" tabindex="0" data-bj="rules:${k}" aria-label="${name} rules">${name}</span><button type="button" class="step" data-bj="${k}:down" aria-label="Less on ${name}" ${nb[k] ? "" : "disabled"}>−</button>
       <b class="num">${fmt0(nb[k])}</b><button type="button" class="step" data-bj="${k}:up" aria-label="More on ${name}" ${nb.ante && nb[k] < UTH.SIDE_MAX && room >= 100 ? "" : "disabled"}>+</button></div>`;
     const anyBet = t.phase === "bet" ? t.seats.some(x => x.ante > 0) : t.seats.some(x => UTH.nextBets(x).ante > 0);
+    // heads-up, once a hand is over: one tap deals the same bets again
+    const again = t.phase === "done" && t.seats.length === 1 && nb.ante > 0;
+    const dealLabel = again ? `Deal Again <small class="num">${fmt0(UTH.need(nb.ante, nb.trips, nb.pocket) - nb.ante)}</small>` : "Deal";
     body = (broke ? `<div class="bj-acts"><button class="btn primary" data-bj="rebuy">${bjReserve(s) >= UTH.need(UTH.ANTE_MIN, 0, 0) ? `Bring More (${Dr.fmt(bjReserve(s))} Left)` : `Take Another ${Dr.fmt(UTH.BUYIN)}`}</button></div>` : `<div class="bj-chips">${chips}</div><div class="bj-sides">${step("trips", "Trips")}${step("pocket", "Pocket")}</div>`)
-      + `<div class="bj-acts">${t.phase === "done" ? `<button class="btn" data-bj="next">Next Hand</button>` : `<button class="btn" data-bj="clear" ${s.ante ? "" : "disabled"}>Clear Bet</button>`}<button class="btn primary" data-bj="deal" ${anyBet ? "" : "disabled"}>Deal</button></div>`
+      + `<div class="bj-acts">${t.phase === "done" ? `<button class="btn" data-bj="next">Next Hand</button>` : `<button class="btn" data-bj="clear" ${s.ante ? "" : "disabled"}>Clear Bet</button>`}<button class="btn primary" data-bj="deal" ${anyBet ? "" : "disabled"}>${dealLabel}</button></div>`
       + sub([leave, add]);
   } else if (playing) {
     const o = UTH.options(t), moves = { pre: ["check", "bet3", "bet4"], flop: ["check", "bet2"], river: ["fold", "bet1"] }[t.phase];
