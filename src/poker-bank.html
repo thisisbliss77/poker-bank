@@ -765,6 +765,7 @@ h1.home-title, header.top h1 { -webkit-user-select: none; user-select: none; tou
 .egg-board ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .egg-board li { display: grid; grid-template-columns: 22px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 14px; }
 .egg-board li .av { width: 26px; height: 26px; font-size: 11px; } .egg-board li b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.egg-who { display: grid; min-width: 0; line-height: 1.2; } .egg-who small { color: var(--ink-faint); font-size: 12px; }
 .egg-board .rk { color: var(--ink-faint); font-family: var(--f-display); } .egg-board .amt { font-family: var(--f-display); font-weight: 600; }
 .import-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; margin-top: 4px; }
 .import-choice .btn { min-width: 104px; } .import-choice span { font-size: 13px; color: var(--ink-soft); }
@@ -4669,11 +4670,13 @@ const EGG_RESET_CODE = "777";
 /** The mystery boards on the Leaderboard page: each shows once someone has played that game. */
 function eggBoardHTML() {
   const recs = bjRecords(), roster = getRoster();
-  const list = (rows, val) => `<ol>${rows.map((r, k) => `<li><span class="rk num">${k + 1}</span>${avatarHTML(bjPlayer(r.rid))}<b>${esc(r.name)}</b>${val(r)}</li>`).join("")}</ol>`;
+  // game boards: each player's biggest single-hand win under the name (older records without one show none)
+  const best = r => Number.isInteger(r.best) && r.best > 0 ? `<small class="num">Best ${Dr.fmt(r.best)}</small>` : "";
+  const list = (rows, val, sub) => `<ol>${rows.map((r, k) => { const b = sub ? sub(r) : ""; return `<li><span class="rk num">${k + 1}</span>${avatarHTML(bjPlayer(r.rid))}${b ? `<span class="egg-who"><b>${esc(r.name)}</b>${b}</span>` : `<b>${esc(r.name)}</b>`}${val(r)}</li>`; }).join("")}</ol>`;
   const signed = r => `<span class="amt num ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}">${Dr.signed(r.net)}</span>`;
-  const board = (title, rows, val) => rows.length ? `<aside class="egg-board" aria-label="${title}"><h3 ${title === "Bankroll" ? "data-reset" : ""}>${title}</h3>${list(rows, val)}</aside>` : "";
+  const board = (title, rows, val, sub) => rows.length ? `<aside class="egg-board" aria-label="${title}"><h3 ${title === "Bankroll" ? "data-reset" : ""}>${title}</h3>${list(rows, val, sub)}</aside>` : "";
   // a game's real name shows only once every player on the list has played it; a new player hides it again
-  const game = (mask, name, key) => { const rows = Blackjack.standings(recs, roster, key); return board(roster.length && rows.length === roster.length ? name : mask, rows, signed); };
+  const game = (mask, name, key) => { const rows = Blackjack.standings(recs, roster, key); return board(roster.length && rows.length === roster.length ? name : mask, rows, signed, best); };
   const bank = showBank ? Blackjack.bankrolls(recs, roster) : [];
   const html = (showBank ? (bank.length ? board("Bankroll", bank, r => `<span class="amt num">${Dr.fmt(r.stack)}</span>`) : `<aside class="egg-board" aria-label="Bankroll"><h3 data-reset>Bankroll</h3><p class="sub">Nobody yet.</p></aside>`) : "")
     + game("???", "Blackjack", "bj") + game("????", "Ultimate Texas Hold'em", "uth");

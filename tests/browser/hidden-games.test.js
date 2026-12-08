@@ -144,6 +144,18 @@ test("secret boards stay masked until everyone has played; 7 taps show Bankroll;
   assert.deepEqual(page.errors, []);
 });
 
+test("secret boards show each player's biggest win; older records without one still load", async () => {
+  const recs = { 1: { stack: 60000, bought: 50000, updated: 1, bj: { hands: 3, net: 10000, best: 25000 }, uth: { hands: 2, net: -500, best: 0 } },
+    2: { stack: 40000, bought: 50000, updated: 1, bj: { hands: 2, net: -10000 } } };
+  const page = await h.page({ seed: { "pokerbank.roster.v1": ROSTER2, [JKEY]: { records: recs, table: null } } });
+  await btn(page, "Leaderboard").click();
+  const [bjBoard, uthBoard] = await page.locator(".egg-board").allInnerTexts();
+  assert.match(bjBoard, /Ann\s*Best ₯250\.00/);
+  assert.doesNotMatch(bjBoard, /Bob\s*Best/, "no best saved, none shown");
+  assert.doesNotMatch(uthBoard, /Best/, "no winning hand yet, none shown");
+  assert.deepEqual(page.errors, []);
+});
+
 test("both blackjack names show once every roster player has played", async () => {
   const recs = { 1: { stack: 60000, bought: 50000, updated: 1, bj: { hands: 3, net: 10000 } }, 2: { stack: 40000, bought: 50000, updated: 1, bj: { hands: 2, net: -10000 }, uth: { hands: 1, net: 0 } } };
   const page = await h.page({ seed: { "pokerbank.roster.v1": ROSTER2, [JKEY]: { records: recs, table: null } } });
