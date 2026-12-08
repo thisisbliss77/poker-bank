@@ -47,10 +47,12 @@ const scenarios = {
     l.cashOut(a, 2500, "CASH"); l.cashOut(b, 1500, "CASH"); l.conclude();
     assert.equal(l.cash, 0);
   },
-  "rounding up costs the bank": l => {
+  "exact 50¢ payouts alternate and even out": l => {
     const a = l.addPlayer("Ann", 2000, "CASH"), b = l.addPlayer("Bob", 2000, "CASH");
-    l.cashOut(a, 2550, "CASH"); l.cashOut(b, 1450, "CASH");
-    assert.equal(l.roundingNet, 50 + 50); assert.equal(l.cash, -100);
+    l.cashOut(a, 2550, "CASH");
+    assert.equal(l.roundingNet, 50); assert.equal(l.cash, 4000 - 2600);
+    l.cashOut(b, 1450, "CASH");
+    assert.equal(l.roundingNet, 50 - 50); assert.equal(l.cash, 0);
   },
   "rounding down leaves the bank ahead": l => {
     const a = l.addPlayer("Ann", 2000, "CASH"), b = l.addPlayer("Bob", 2000, "CASH");

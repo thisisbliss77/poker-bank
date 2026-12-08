@@ -23,7 +23,7 @@ test("Money.fmt, signed and round", () => {
   assert.equal(C.Money.signed(100), "+$1.00");
   assert.equal(C.Money.signed(-100), "-$1.00");
   assert.equal(C.Money.round(1049), 1000);
-  assert.equal(C.Money.round(1050), 1100, "exactly 50 cents rounds up (open question 2 in the PRD)");
+  assert.equal(C.Money.round(1050), 1100, "Money.round on its own rounds 50 cents up; cash-outs alternate (see the 50¢ tests)");
   assert.equal(C.Money.round(0), 0);
   assert.throws(() => C.Money.round(-1));
 });
@@ -365,4 +365,56 @@ test("Roster validation", () => {
   assert.equal(C.Roster.parseHand("A♠ A♠"), null);
   assert.equal(C.Roster.photo({ photo: "data:image/jpeg;base64,AAAA" }), "data:image/jpeg;base64,AAAA");
   assert.equal(C.Roster.photo({ photo: "javascript:alert(1)" }), null);
+});
+
+test("exact 50¢ payouts alternate up, down, up, and Undo puts the tracker back", () => {
+  const { l } = fresh();
+  const a = l.addPlayer("Ann", 2000, "CASH"), b = l.addPlayer("Bob", 2000, "CASH"), c = l.addPlayer("Cy", 2000, "CASH");
+  assert.equal(l.nextHalf, "up");
+  const q = l.quote(a, 2550); assert.equal(q.half, "up"); assert.equal(q.payout, 2600);
+  assert.equal(l.quote(a, 2540).half, null, "only an exact 50¢ uses the tracker");
+  const e1 = l.cashOut(a, 2550, "CASH"); assert.equal(e1.half, "up"); assert.equal(e1.payout, 2600);
+  assert.equal(l.nextHalf, "down");
+  const e2 = l.cashOut(b, 1450, "CASH"); assert.equal(e2.half, "down"); assert.equal(e2.payout, 1400);
+  assert.equal(l.roundingNet, 0, "one up and one down even out");
+  l.undo(); assert.equal(l.nextHalf, "down", "Undo restores the tracker");
+  l.cashOut(b, 1450, "CASH"); assert.equal(l.nextHalf, "up");
+  const e3 = l.cashOut(c, 2000, "CASH"); assert.equal(e3.half, undefined, "no 50¢, nothing recorded");
+});
+
+test("the 50¢ tracker carries across sessions in the bank", () => {
+  const { C, l } = fresh();
+  const a = l.addPlayer("Ann", 2000, "CASH"), b = l.addPlayer("Bob", 2000, "CASH");
+  l.cashOut(a, 2550, "CASH"); l.cashOut(b, 1450, "CASH"); l.conclude();
+  const l2 = new C.Ledger([], [], () => 1);
+  const x = l2.addPlayer("X", 2050, "CASH");
+  l2.cashOut(x, 2050, "CASH", true);     // first session nets 0, so this one rounds up
+  const past = [l.events, l2.events];
+  C.Rounding.outside = () => past.reduce((s, ev) => s + C.Rounding.halfNet(ev), 0);
+  const l3 = new C.Ledger([], [], () => 1), y = l3.addPlayer("Y", 1050, "CASH");
+  assert.equal(l3.nextHalf, "down", "the bank is 50¢ ahead after the last session");
+  assert.equal(l3.cashOut(y, 1050, "CASH").payout, 1000);
+  // cashOutAll's dry run and the real run agree
+  const l4 = new C.Ledger([], [], () => 1), p = l4.addPlayer("P", 1050, "CASH"), r = l4.addPlayer("R", 1050, "CASH");
+  past.push(l3.events);
+  const out = l4.cashOutAll([{ pid: p, chips: 1050 }, { pid: r, chips: 1050 }]);
+  assert.deepEqual(out.map(e => e.half), ["up", "down"]);
+});
+
+test("50¢ direction in the log is checked; older logs with no direction still load", () => {
+  const { C, l } = fresh();
+  const a = l.addPlayer("Ann", 2000, "CASH"), b = l.addPlayer("Bob", 2000, "CASH");
+  l.cashOut(a, 2550, "CASH"); l.cashOut(b, 1450, "CASH");
+  const ev = JSON.parse(JSON.stringify(l.events));
+  assert.ok(C.Ledger.valid(ev, []));
+  const bad = f => { const x = JSON.parse(JSON.stringify(ev)); f(x); return C.Ledger.valid(x, []); };
+  assert.equal(bad(x => (x.find(e => e.half === "down").half = "up")), false, "direction doesn't match payout");
+  assert.equal(bad(x => (x.find(e => e.half === "up").half = "sideways")), false, "unknown direction");
+  assert.equal(bad(x => { const e = x.find(e => e.half === "up"); e.chips = 2540; e.payout = 2500; }), false, "direction on a payout that isn't 50¢");
+  // A save from before the tracker: 50¢ rounded up with no direction recorded
+  const old = JSON.parse(JSON.stringify(ev)); old.forEach(e => { if (e.t === "out") { delete e.half; e.payout = C.Money.round(e.chips - e.repaid); } });
+  assert.ok(C.Ledger.valid(old, []));
+  const o = new C.Ledger(old, []);
+  assert.equal(C.Rounding.halfNet(old), 0, "older cash-outs don't count");
+  assert.equal(o.nextHalf, "up", "older data starts at up");
 });
