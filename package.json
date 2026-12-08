@@ -1,0 +1,15 @@
+{
+  "name": "poker-bank",
+  "private": true,
+  "description": "Tests and build scripts for Poker Bank. The app itself is src/poker-bank.html and needs no build.",
+  "scripts": {
+    "test": "node --test \"tests/core/*.test.js\" \"tests/audit/*.test.js\" \"tests/browser/*.test.js\"",
+    "test:core": "node --test \"tests/core/*.test.js\"",
+    "test:audit": "node --test \"tests/audit/*.test.js\"",
+    "test:browser": "node --test \"tests/browser/*.test.js\"",
+    "build": "sh scripts/make-iphone.sh"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
