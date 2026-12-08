@@ -780,6 +780,8 @@ h1.home-title, header.top h1 { -webkit-user-select: none; user-select: none; tou
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 60;
   background: #e8efe9; color: #0b1310; border-radius: 10px; padding: 10px 16px; font-weight: 500; max-width: calc(100% - 32px); box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+.toast.has-undo { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; width: max-content; } .toast.has-undo span { min-width: 0; }
+.toast-undo { flex: none; border: 0; border-radius: 8px; background: #0c3b29; color: #e6ede8; font-weight: 600; padding: 8px 14px; }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: rise .18s ease-out; } @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } } }
 </style>
 
@@ -1034,13 +1036,16 @@ class Ledger {
         sent: sum(sentPays, x => x.cents),            // IOU paid straight to a winner in Settle Up
         received: sum(gotPays, x => x.cents),
       };
-      p.iou = by("IOU") - p.repaid - p.settled - p.sent;
-      p.due = sum(cashOuts.filter(c => c.method === "PLAN"), c => c.payout) - p.received;   // Settle Up payout still to collect
+      // An IOU taken while a Settle Up payout is still waiting comes straight out of that payout: nobody owes and is owed at once.
+      const rawIou = by("IOU") - p.repaid - p.settled - p.sent, rawDue = sum(cashOuts.filter(c => c.method === "PLAN"), c => c.payout) - p.received;
+      p.offset = Math.max(0, Math.min(rawIou, rawDue));
+      p.iou = rawIou - p.offset;
+      p.due = rawDue - p.offset;   // Settle Up payout still to collect
       const lastBuy = Math.max(-1, ...buyIns.map(b => b.id)), lastOut = Math.max(-1, ...cashOuts.map(c => c.id));
       p.active = buyIns.length > 0 && lastBuy > lastOut;
       p.inNow = p.active ? sum(buyIns.filter(b => b.id > lastOut), b => b.cents) : 0;   // bought in since their last cash-out (the current stack)
       p.exactNet = p.chipsOut - p.totalIn;
-      p.actualNet = p.paid - by("CASH") - by("VENMO") - p.settled - p.sent - p.iou;
+      p.actualNet = p.paid - by("CASH") - by("VENMO") - p.settled - p.sent - rawIou;
       return p;
     });
   }
@@ -2546,7 +2551,7 @@ function afterConclude(msg) {
   reportFrom = "closed"; go("report");
   toast(mode === "real" ? msg + " Saved to Past sessions." : msg);
 }
-function go(v) { if (v !== "players") showBank = false; view = v; render(); window.scrollTo(0, 0); }
+function go(v) { if (v !== "players") showBank = false; if (document.querySelector("#toast .has-undo")) $("#toast").innerHTML = ""; view = v; render(); window.scrollTo(0, 0); }
 /** Deletes all Poker Bank data. Keeps only the note that old Android data was already moved, so it isn't brought back. */
 function wipeEverything() {
   const keep = "pokerbank.legacyImported";
@@ -2803,10 +2808,30 @@ function chipWarn(before) { const r = chipRoom(); if (before && before.left >= 0
 // ===== Helpers =====
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let toastTimer;
+let toastTimer, toastSerial = 0;
+/** Messages sit just above the bottom bar, however tall it is on this screen. */
+function placeToast() { const t = document.querySelector("#toast .toast"), r = document.querySelector(".rail"); if (t && r && !(typeof bj !== "undefined" && bj)) t.style.bottom = Math.round(innerHeight - r.getBoundingClientRect().top + 10) + "px"; }
 function toast(msg) { if (typeof bjAtTable === "function" && bjAtTable()) return bjSayText(msg);   // at the blackjack table, the dealer says it
-  const el = $("#toast"); el.innerHTML = `<div class="toast" role="status">${esc(msg)}</div>`; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.innerHTML = ""), 2600); }
-function act(fn) { try { fn(); save(); render(); return null; } catch (e) { if (e instanceof LedgerError) return e.message; throw e; } }
+  toastSerial++;
+  const el = $("#toast"); el.innerHTML = `<div class="toast" role="status">${esc(msg)}</div>`; placeToast(); clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.innerHTML = ""), 2600); }
+/** Runs a change to the session. After one that worked, an Undo pop-up follows (unless the change was itself an undo). */
+function act(fn, isUndo = false) { try { fn(); save(); render(); if (!isUndo) queueUndoToast(); return null; } catch (e) { if (e instanceof LedgerError) return e.message; throw e; } }
+// The Undo pop-up: right after any change at the table, the message at the bottom gets an Undo button for a few seconds.
+let undoQueued = null, undoSerial = 0;
+function queueUndoToast() { if (undoQueued == null) undoSerial = toastSerial; clearTimeout(undoQueued); undoQueued = setTimeout(showUndoToast, 0); }   // after the action's own message, if it has one
+function showUndoToast() {
+  undoQueued = null;
+  if (view !== "table" || dialog || closedId != null || !ledger.canUndo || ledger.isConcluded || (typeof bj !== "undefined" && bj)) return;
+  const el = $("#toast"), now = toastSerial > undoSerial ? el.querySelector(".toast") : null, d = ledger.describeLast() || "the last change";   // only a message this change produced
+  const text = now ? now.textContent : d[0].toUpperCase() + d.slice(1);
+  el.innerHTML = `<div class="toast has-undo" role="status"><span>${esc(text)}</span><button type="button" class="toast-undo" data-undo-now aria-label="Undo ${esc(d)}">Undo</button></div>`;
+  placeToast(); clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.innerHTML = ""), 6000);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-undo-now]"); if (!b) return; e.stopPropagation();
+  if (dialog || !ledger.canUndo) return ($("#toast").innerHTML = "");
+  const err = act(() => ledger.undo(), true); toast(err || "Undone");
+}, true);
 function photoPickHTML(ph) {
   return `<button type="button" class="av-btn" data-x="photo-pick" aria-label="${ph ? "Change photo" : "Add photo"}">${ph ? `<img class="av" src="${ph}" alt="">`
     : `<span class="av" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>`}</button>
@@ -3860,7 +3885,7 @@ function submitDialog() {
     case "settle": { const c = amt(); if (c == null) return fail("Enter a dollar amount like 1.60.");
       err = act(() => ledger.settle(d.pid, c, d.method)); if (!err) { closeDialog(); toast("IOU payment recorded"); } break; }
     case "rename": err = act(() => ledger.rename(d.pid, $("#f-name").value)); if (!err) closeDialog(); break;
-    case "undo": act(() => ledger.undo()); closeDialog(); toast("Undone"); return;
+    case "undo": act(() => ledger.undo(), true); closeDialog(); toast("Undone"); return;
     case "discard": closeDialog(); startBlank(); toast("New session started"); return;
     case "nuke1": return openDialog({ k: "nuke2" });                     // second confirmation
     case "nuke2": { wipeEverything(); closeDialog(); go("home"); return toast("Everything was deleted. Poker Bank is starting fresh."); }
@@ -5070,5 +5095,6 @@ ChipSet.apply(store.get(CKEY));
 { const b = store.get(BKEY); if (b && Number.isFinite(b.endsAt) && Number.isInteger(b.minutes) && b.endsAt > Date.now() - 30 * 60000) bomb = { endsAt: b.endsAt, minutes: b.minutes, demo: false }; else store.del(BKEY); }
 render();
 </script>
+
 <script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
 </body></html>
