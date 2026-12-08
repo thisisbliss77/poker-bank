@@ -76,6 +76,48 @@ test("hold'em opens on 7 taps of the Curtis Game title and shares the bankroll",
   assert.deepEqual(page.errors, []);
 });
 
+test("heads-up hold'em deals the same bets again in one tap", async () => {
+  const page = await h.page({ seed: { "pokerbank.roster.v1": ROSTER2, "pokerbank.history.v1": history() } });
+  await btn(page, "Leaderboard").click();
+  await taps(page.locator(".curtis-board h3"));
+  await page.getByText("Who's Playing?").waitFor();
+  await page.locator('[data-bj="sit:1"]').click();
+  const amt = page.locator('[data-bj="amt-ok"]');
+  if (await amt.isVisible().catch(() => false)) await amt.click();
+  await page.locator('[data-bj="chip:500"]').click();
+  const deal = page.locator('[data-bj="deal"]');
+  assert.equal((await deal.innerText()).trim(), "Deal");
+  await deal.click();
+  await playHand(page);
+  assert.match(await deal.innerText(), /^Deal Again\s*₯10$/, "shows what goes out (Ante and Blind)");
+  await deal.click();                                                             // one tap, no Next Hand
+  const j = await stored(page, JKEY);
+  assert.notEqual(j.uth.phase, "done");
+  assert.equal(j.uth.round, 2);
+  assert.equal(j.uth.seats[0].ante, 500, "same Ante as last hand");
+  assert.deepEqual(page.errors, []);
+});
+
+test("Walk Away and Add Player sit in the top bar, open between hands, and fit small phones", async () => {
+  const page = await h.page({ phone: "Galaxy S8", seed: { "pokerbank.roster.v1": ROSTER2 } });
+  await taps(page.locator(".home-title"));
+  await page.locator('[data-bj="sit:1"]').click();
+  const add = page.locator('.bj-top [data-bj="pick"]'), leave = page.locator('.bj-top [data-bj="leave"]');
+  assert.equal(await page.locator('.bj-rail [data-bj="leave"], .bj-rail [data-bj="pick"]').count(), 0, "no longer on the rail");
+  assert.ok(await add.isEnabled() && await leave.isEnabled());
+  const fits = await page.locator(".bj-top").evaluate(e => e.scrollWidth <= e.clientWidth && [...e.querySelectorAll("button")].every(b => b.getBoundingClientRect().right <= innerWidth));
+  assert.ok(fits, "the top bar fits a 360px phone");
+  await add.click(); await page.locator('[data-bj="sit:2"]').click();
+  await page.locator('[data-bj="chip:2500"]').click();
+  await page.locator('[data-bj="deal"]').click();
+  const vis = await page.locator("[data-bj]:visible").evaluateAll(es => es.map(e => e.dataset.bj));
+  if (!vis.includes("next")) assert.ok(await leave.isDisabled() && await add.isDisabled(), "closed during a hand");
+  await playHand(page);
+  await leave.click();
+  assert.equal((await stored(page, JKEY)).table.seats.length, 1);
+  assert.deepEqual(page.errors, []);
+});
+
 test("secret boards stay masked until everyone has played; 7 taps show Bankroll; hold-and-code reset", async () => {
   const recs = { 1: { stack: 60000, bought: 50000, updated: 1, bj: { hands: 3, net: 10000 } } };
   const page = await h.page({ seed: { "pokerbank.roster.v1": ROSTER2, [JKEY]: { records: recs, table: null } } });
@@ -99,6 +141,18 @@ test("secret boards stay masked until everyone has played; 7 taps show Bankroll;
   await page.waitForTimeout(300);
   const j = await stored(page, JKEY);
   assert.equal(Object.keys((j && j.records) || {}).length, 0, "every bankroll is cleared");
+  assert.deepEqual(page.errors, []);
+});
+
+test("secret boards show each player's biggest win; older records without one still load", async () => {
+  const recs = { 1: { stack: 60000, bought: 50000, updated: 1, bj: { hands: 3, net: 10000, best: 25000 }, uth: { hands: 2, net: -500, best: 0 } },
+    2: { stack: 40000, bought: 50000, updated: 1, bj: { hands: 2, net: -10000 } } };
+  const page = await h.page({ seed: { "pokerbank.roster.v1": ROSTER2, [JKEY]: { records: recs, table: null } } });
+  await btn(page, "Leaderboard").click();
+  const [bjBoard, uthBoard] = await page.locator(".egg-board").allInnerTexts();
+  assert.match(bjBoard, /Ann\s*Best ₯250\.00/);
+  assert.doesNotMatch(bjBoard, /Bob\s*Best/, "no best saved, none shown");
+  assert.doesNotMatch(uthBoard, /Best/, "no winning hand yet, none shown");
   assert.deepEqual(page.errors, []);
 });
 

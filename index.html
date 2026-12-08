@@ -591,6 +591,7 @@ button.pcard { cursor: pointer; } button.pcard.on { outline: 3px solid var(--bra
 .bj-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 0; }
 .bj-top-r { display: flex; align-items: center; gap: 8px; } .bj-snd { display: grid; place-items: center; } .bj-snd[aria-pressed="false"] { opacity: .55; }
 .bj-top .ghost { color: #f3efe4; border-color: rgba(243,239,228,.25); }
+.bj-ico { display: grid; place-items: center; } .bj-ico:disabled { opacity: .35; }
 .bj-x { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(243,239,228,.25); background: rgba(0,0,0,.25); color: #f3efe4; font-size: 22px; line-height: 1; padding: 0; }
 .bj-scene { position: relative; display: grid; justify-items: center; align-content: start; padding: 4px 8px 0; min-height: 0; }
 .bj-dealer { position: relative; z-index: 0; width: 210px; height: 150px; margin-bottom: -62px; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0,0,0,.6)); }
@@ -772,6 +773,7 @@ h1.home-title, header.top h1 { -webkit-user-select: none; user-select: none; tou
 .egg-board ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .egg-board li { display: grid; grid-template-columns: 22px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 14px; }
 .egg-board li .av { width: 26px; height: 26px; font-size: 11px; } .egg-board li b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.egg-who { display: grid; min-width: 0; line-height: 1.2; } .egg-who small { color: var(--ink-faint); font-size: 12px; }
 .egg-board .rk { color: var(--ink-faint); font-family: var(--f-display); } .egg-board .amt { font-family: var(--f-display); font-weight: 600; }
 .import-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; margin-top: 4px; }
 .import-choice .btn { min-width: 104px; } .import-choice span { font-size: 13px; color: var(--ink-soft); }
@@ -4574,7 +4576,6 @@ function bjRailHTML() {
   const nb = Blackjack.betsNow(t, s);
   const chips = BJ_DENOMS.filter(d => d.c >= Blackjack.MIN).reverse().map(d => `<button type="button" class="bj-chip" data-bj="chip:${d.c}" ${nb.bet + d.c > Blackjack.MAX || nb.bet + nb.tt + nb.prog + d.c > s.stack ? "disabled" : ""} aria-label="Bet ₯${d.label}">${chipHTML({ color: d.color, text: d.text, edge: d.edge === "#f4ead2" ? null : d.edge, label: d.label })}</button>`).join("");
   const sub = (opts) => `<div class="bj-sub">${opts.join("")}</div>`;
-  const leave = `<button class="ghost" data-bj="leave">Walk Away</button>`, add = t.seats.length < Blackjack.SEATS ? `<button class="ghost" data-bj="pick">+ Add Player</button>` : "";
   const broke = s.stack < Blackjack.MIN;
   let body;
   if (t.phase === "bet" || t.phase === "done") {
@@ -4585,7 +4586,6 @@ function bjRailHTML() {
       <button type="button" class="choice bj-jpbtn" data-bj="prog" aria-pressed="${!!nb.prog}" ${live && (nb.prog || roomLeft >= 100) ? "" : "disabled"}>Jackpot ₯1</button></div>`;
     body = (broke ? `<div class="bj-acts"><button class="btn primary" data-bj="rebuy">${bjReserve(s) >= Blackjack.MIN ? `Bring More (${Dr.fmt(bjReserve(s))} Left)` : `Take Another ${Dr.fmt(Blackjack.BUYIN)}`}</button></div>` : `<div class="bj-chips">${chips}</div>${sides}`)
       + `<div class="bj-acts">${t.phase === "done" ? `<button class="btn" data-bj="next">Next Hand</button>` : `<button class="btn" data-bj="clear" ${s.bet ? "" : "disabled"}>Clear Bet</button>`}<button class="btn primary" data-bj="deal" ${anyBet ? "" : "disabled"}>Deal</button></div>`
-      + sub([leave, add]);
   } else if (t.phase === "insurance") {
     const cost = Math.floor(s.hands[0].bet / 2);
     body = `<p class="bj-msg">Insurance? (${Dr.fmt(cost)})</p><div class="bj-acts"><button class="btn" data-bj="ins:no">No</button><button class="btn primary" data-bj="ins:yes" ${cost > s.stack ? "disabled" : ""}>Yes</button></div>`;
@@ -4620,10 +4620,18 @@ function bjRulesHTML(k) {
   return `<div class="bj-modal" data-bj="rules-close"><div class="bj-sheet" role="dialog" aria-label="${k === "tt" ? "21+3" : "Jackpot"} rules" data-bj="noop">${body}<div class="actions"><button class="btn primary" data-bj="rules-close">Close</button></div></div></div>`;
 }
 const SFX_ICON = on => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>${on ? `<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>` : `<path d="M17 9l5 6M22 9l-5 6"/>`}</svg>`;
+const BJ_ICON = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ADD_ICON = BJ_ICON(`<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>`);
+const WALK_ICON = BJ_ICON(`<path d="M14 4H6v16h8M10 12h11M17 8l4 4-4 4"/>`);
+/** Walk Away (the selected seat) and Add Player sit in the top bar, open between hands. */
+function bjSeatButtons(t) {
+  const open = t.phase === "bet" || t.phase === "done", full = t.seats.length >= (isUTH() ? UTH.SEATS : Blackjack.SEATS);
+  return `<button class="bj-x bj-ico" data-bj="pick" aria-label="Add Player" ${open && !full ? "" : "disabled"}>${ADD_ICON}</button><button class="bj-x bj-ico" data-bj="leave" aria-label="Walk Away" ${open ? "" : "disabled"}>${WALK_ICON}</button>`;
+}
 function drawBJ() {
   const el = $("#bj"); if (!bj) { el.innerHTML = ""; return; }
   if (bj.ritual) return;   // the hand-clearing ritual is playing; the table catches up when it ends
-  const t = bjT(), top = `<header class="bj-top"><button class="bj-x" data-bj="close" aria-label="Leave">×</button><span class="bj-top-r"><button class="bj-x bj-snd" data-bj="sound" aria-label="Sound ${sfxOn() ? "on" : "off"}" aria-pressed="${sfxOn()}">${SFX_ICON(sfxOn())}</button>${bj.screen === "table" ? `<button class="ghost" data-bj="board">Leaderboard</button>` : ""}</span></header>`;
+  const t = bjT(), top = `<header class="bj-top"><button class="bj-x" data-bj="close" aria-label="Leave">×</button><span class="bj-top-r">${bj.screen === "table" && t && t.seats.length ? bjSeatButtons(t) : ""}<button class="bj-x bj-snd" data-bj="sound" aria-label="Sound ${sfxOn() ? "on" : "off"}" aria-pressed="${sfxOn()}">${SFX_ICON(sfxOn())}</button>${bj.screen === "table" ? `<button class="ghost" data-bj="board">Leaderboard</button>` : ""}</span></header>`;
   let main = "", rail = "";
   if (bj.screen === "table" && t && t.seats.length) { main = isUTH() ? uthTableHTML() : bjTableHTML(); rail = isUTH() ? uthRailHTML() : bjRailHTML(); }
   else if (bj.screen === "board") main = bjBoardHTML();
@@ -4670,11 +4678,13 @@ const EGG_RESET_CODE = "777";
 /** The mystery boards on the Leaderboard page: each shows once someone has played that game. */
 function eggBoardHTML() {
   const recs = bjRecords(), roster = getRoster();
-  const list = (rows, val) => `<ol>${rows.map((r, k) => `<li><span class="rk num">${k + 1}</span>${avatarHTML(bjPlayer(r.rid))}<b>${esc(r.name)}</b>${val(r)}</li>`).join("")}</ol>`;
+  // game boards: each player's biggest single-hand win under the name (older records without one show none)
+  const best = r => Number.isInteger(r.best) && r.best > 0 ? `<small class="num">Best ${Dr.fmt(r.best)}</small>` : "";
+  const list = (rows, val, sub) => `<ol>${rows.map((r, k) => { const b = sub ? sub(r) : ""; return `<li><span class="rk num">${k + 1}</span>${avatarHTML(bjPlayer(r.rid))}${b ? `<span class="egg-who"><b>${esc(r.name)}</b>${b}</span>` : `<b>${esc(r.name)}</b>`}${val(r)}</li>`; }).join("")}</ol>`;
   const signed = r => `<span class="amt num ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}">${Dr.signed(r.net)}</span>`;
-  const board = (title, rows, val) => rows.length ? `<aside class="egg-board" aria-label="${title}"><h3 ${title === "Bankroll" ? "data-reset" : ""}>${title}</h3>${list(rows, val)}</aside>` : "";
+  const board = (title, rows, val, sub) => rows.length ? `<aside class="egg-board" aria-label="${title}"><h3 ${title === "Bankroll" ? "data-reset" : ""}>${title}</h3>${list(rows, val, sub)}</aside>` : "";
   // a game's real name shows only once every player on the list has played it; a new player hides it again
-  const game = (mask, name, key) => { const rows = Blackjack.standings(recs, roster, key); return board(roster.length && rows.length === roster.length ? name : mask, rows, signed); };
+  const game = (mask, name, key) => { const rows = Blackjack.standings(recs, roster, key); return board(roster.length && rows.length === roster.length ? name : mask, rows, signed, best); };
   const bank = showBank ? Blackjack.bankrolls(recs, roster) : [];
   const html = (showBank ? (bank.length ? board("Bankroll", bank, r => `<span class="amt num">${Dr.fmt(r.stack)}</span>`) : `<aside class="egg-board" aria-label="Bankroll"><h3 data-reset>Bankroll</h3><p class="sub">Nobody yet.</p></aside>`) : "")
     + game("???", "Blackjack", "bj") + game("????", "Ultimate Texas Hold'em", "uth");
@@ -4885,7 +4895,6 @@ function uthRailHTML() {
   const who = (hand ? `<div class="rail-total"><b>${hand}</b></div>` : "") + `<div class="bj-who">${avatarHTML(p)}<div><b>${esc(p.name)}</b><small class="num ${cls}">${line}</small></div><span class="bj-net num">${Dr.fmt(s.stack)}</span></div>${brk}`;
   const stack = brk ? "" : `<div class="bj-stack">${bjStackSVG(s.stack)}</div>`;
   const sub = opts => `<div class="bj-sub">${opts.join("")}</div>`;
-  const leave = `<button class="ghost" data-bj="leave">Walk Away</button>`, add = t.seats.length < UTH.SEATS ? `<button class="ghost" data-bj="pick">+ Add Player</button>` : "";
   let body;
   if (t.phase === "bet" || t.phase === "done") {
     const broke = s.stack < UTH.need(UTH.ANTE_MIN, 0, 0), room = s.stack - UTH.need(nb.ante, nb.trips, nb.pocket);
@@ -4893,9 +4902,11 @@ function uthRailHTML() {
     const step = (k, name) => `<div class="bj-side"><span role="button" tabindex="0" data-bj="rules:${k}" aria-label="${name} rules">${name}</span><button type="button" class="step" data-bj="${k}:down" aria-label="Less on ${name}" ${nb[k] ? "" : "disabled"}>−</button>
       <b class="num">${fmt0(nb[k])}</b><button type="button" class="step" data-bj="${k}:up" aria-label="More on ${name}" ${nb.ante && nb[k] < UTH.SIDE_MAX && room >= 100 ? "" : "disabled"}>+</button></div>`;
     const anyBet = t.phase === "bet" ? t.seats.some(x => x.ante > 0) : t.seats.some(x => UTH.nextBets(x).ante > 0);
+    // heads-up, once a hand is over: one tap deals the same bets again
+    const again = t.phase === "done" && t.seats.length === 1 && nb.ante > 0;
+    const dealLabel = again ? `Deal Again <small class="num">${fmt0(UTH.need(nb.ante, nb.trips, nb.pocket) - nb.ante)}</small>` : "Deal";
     body = (broke ? `<div class="bj-acts"><button class="btn primary" data-bj="rebuy">${bjReserve(s) >= UTH.need(UTH.ANTE_MIN, 0, 0) ? `Bring More (${Dr.fmt(bjReserve(s))} Left)` : `Take Another ${Dr.fmt(UTH.BUYIN)}`}</button></div>` : `<div class="bj-chips">${chips}</div><div class="bj-sides">${step("trips", "Trips")}${step("pocket", "Pocket")}</div>`)
-      + `<div class="bj-acts">${t.phase === "done" ? `<button class="btn" data-bj="next">Next Hand</button>` : `<button class="btn" data-bj="clear" ${s.ante ? "" : "disabled"}>Clear Bet</button>`}<button class="btn primary" data-bj="deal" ${anyBet ? "" : "disabled"}>Deal</button></div>`
-      + sub([leave, add]);
+      + `<div class="bj-acts">${t.phase === "done" ? `<button class="btn" data-bj="next">Next Hand</button>` : `<button class="btn" data-bj="clear" ${s.ante ? "" : "disabled"}>Clear Bet</button>`}<button class="btn primary" data-bj="deal" ${anyBet ? "" : "disabled"}>${dealLabel}</button></div>`
   } else if (playing) {
     const o = UTH.options(t), moves = { pre: ["check", "bet3", "bet4"], flop: ["check", "bet2"], river: ["fold", "bet1"] }[t.phase];
     const b = m => `<button class="btn ${m.startsWith("bet") && m !== "bet3" ? "primary" : ""}" data-bj="${m}" ${o.includes(m) ? "" : "disabled"}>${UTH_MOVES[m]}${m.startsWith("bet") ? ` <small class="num">${fmt0(Number(m.slice(3)) * s.ante)}</small>` : ""}</button>`;
