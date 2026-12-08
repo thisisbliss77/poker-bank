@@ -98,6 +98,26 @@ test("heads-up hold'em deals the same bets again in one tap", async () => {
   assert.deepEqual(page.errors, []);
 });
 
+test("Walk Away and Add Player sit in the top bar, open between hands, and fit small phones", async () => {
+  const page = await h.page({ phone: "Galaxy S8", seed: { "pokerbank.roster.v1": ROSTER2 } });
+  await taps(page.locator(".home-title"));
+  await page.locator('[data-bj="sit:1"]').click();
+  const add = page.locator('.bj-top [data-bj="pick"]'), leave = page.locator('.bj-top [data-bj="leave"]');
+  assert.equal(await page.locator('.bj-rail [data-bj="leave"], .bj-rail [data-bj="pick"]').count(), 0, "no longer on the rail");
+  assert.ok(await add.isEnabled() && await leave.isEnabled());
+  const fits = await page.locator(".bj-top").evaluate(e => e.scrollWidth <= e.clientWidth && [...e.querySelectorAll("button")].every(b => b.getBoundingClientRect().right <= innerWidth));
+  assert.ok(fits, "the top bar fits a 360px phone");
+  await add.click(); await page.locator('[data-bj="sit:2"]').click();
+  await page.locator('[data-bj="chip:2500"]').click();
+  await page.locator('[data-bj="deal"]').click();
+  const vis = await page.locator("[data-bj]:visible").evaluateAll(es => es.map(e => e.dataset.bj));
+  if (!vis.includes("next")) assert.ok(await leave.isDisabled() && await add.isDisabled(), "closed during a hand");
+  await playHand(page);
+  await leave.click();
+  assert.equal((await stored(page, JKEY)).table.seats.length, 1);
+  assert.deepEqual(page.errors, []);
+});
+
 test("secret boards stay masked until everyone has played; 7 taps show Bankroll; hold-and-code reset", async () => {
   const recs = { 1: { stack: 60000, bought: 50000, updated: 1, bj: { hands: 3, net: 10000 } } };
   const page = await h.page({ seed: { "pokerbank.roster.v1": ROSTER2, [JKEY]: { records: recs, table: null } } });
