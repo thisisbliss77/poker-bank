@@ -848,6 +848,21 @@ const Money = {
   field(c) { return c == null ? "" : Money.fmt(c).slice(1).replace(/,/g, ""); },
 };
 
+/**
+ * A payout that lands on exactly 50¢ alternates: up, then down, then up, so the bank evens out over time.
+ * Each such cash-out records its direction (half: "up" | "down"), so the tracker lives in the event log
+ * and Undo puts it back. Cash-outs saved before this have no direction and don't count, so older data starts at up.
+ */
+const Rounding = {
+  /** +50¢ for each recorded round-up, −50¢ for each round-down. */
+  halfNet(events) { const h = CFG.round / 2; return (events || []).reduce((s, e) => e && e.t === "out" && (e.half === "up" || e.half === "down") ? s + (e.half === "up" ? h : -h) : s, 0); },
+  /** The 50¢ net of every other session in the bank (the app sets this to read Past Sessions). */
+  outside: () => 0,
+  isHalf(owed) { return owed % CFG.round === CFG.round / 2; },
+  /** owed rounded to the dollar, with the direction given for an exact 50¢. */
+  pay(owed, half) { return Rounding.isHalf(owed) ? owed + (half === "down" ? -1 : 1) * CFG.round / 2 : Money.round(owed); },
+};
+
 const Chips = {
   denoms() { return CHIPS.map(c => c.cents); },
   /** Value of a count per slot, with the chip values in use when it was counted (the current set if not given). */
@@ -1114,12 +1129,15 @@ class Ledger {
     if (!p.active) throw new LedgerError(`${p.name} isn't holding chips. Record a buy-in first.`);
     this._chipAmt(chips, "Chip count", true);
     if (chips > CFG.maxInput) throw new LedgerError("Chip count is too large.");
-    const iou = Math.max(0, p.iou), repaid = Math.min(iou, chips), owed = chips - repaid, payout = Money.round(owed);
+    const iou = Math.max(0, p.iou), repaid = Math.min(iou, chips), owed = chips - repaid;
+    const half = Rounding.isHalf(owed) ? this.nextHalf : null, payout = Rounding.pay(owed, half);
     const inPlay = this.chipsInPlay, warnings = [];
     if (chips > inPlay) warnings.push("EXCEEDS");
     if (this.players().filter(x => x.active).length === 1 && chips !== inPlay) warnings.push("LAST");
-    return { pid, chips, iou, repaid, owed, payout, rounding: payout - owed, iouAfter: iou - repaid, inPlay, warnings };
+    return { pid, chips, iou, repaid, owed, payout, half, rounding: payout - owed, iouAfter: iou - repaid, inPlay, warnings };
   }
+  /** Which way the next exact 50¢ payout rounds: down while the bank's 50¢ roundings are ahead, otherwise up. */
+  get nextHalf() { return Rounding.outside() + Rounding.halfNet(this.events) > 0 ? "down" : "up"; }
   describeWarnings(q) {
     return q.warnings.map(w => w === "EXCEEDS" ? `That's more than the ${Money.fmt(q.inPlay)} in chips that should be on the table.`
       : `This is the last player; they should have exactly ${Money.fmt(q.inPlay)} in chips.`);
@@ -1131,6 +1149,7 @@ class Ledger {
     const q = this.quote(pid, chips);
     if (q.warnings.length && !force) throw new LedgerError(this.describeWarnings(q).join(" "));
     const e = { t: "out", id: this.nextId(), time: this.clock(), pid, chips, repaid: q.repaid, payout: q.payout, method, counts: counts ? [...counts] : null };
+    if (q.half) e.half = q.half;
     if (counts) e.denoms = Chips.denoms();
     this.events.push(e); return e;
   }
@@ -1271,7 +1290,8 @@ class Ledger {
         if (e.counts != null) { try { if (Chips.total(e.counts, e.denoms) !== e.cents) return false; } catch { return false; } } if (e.method === "IOU") iou[e.pid] = (iou[e.pid] || 0) + e.cents; }
       if (e.t === "out") {
         if (!Number.isInteger(e.chips) || e.chips < 0 || !Number.isInteger(e.repaid) || e.repaid < 0 || e.repaid > e.chips || !PAYOUT[e.method]) return false;
-        if (e.payout !== Money.round(e.chips - e.repaid)) return false;
+        if (e.half != null && (!["up", "down"].includes(e.half) || !Rounding.isHalf(e.chips - e.repaid))) return false;
+        if (e.payout !== Rounding.pay(e.chips - e.repaid, e.half)) return false;
         if (e.counts != null) { try { if (Chips.total(e.counts, e.denoms || DEFAULT_DENOMS) !== e.chips) return false; } catch { return false; } }
         iou[e.pid] = (iou[e.pid] || 0) - e.repaid;
         if (e.method === "PLAN") due[e.pid] = (due[e.pid] || 0) + e.payout;
@@ -2414,6 +2434,8 @@ const setRoster = r => store.set(RKEY, r);
 /** Past sessions, ignoring anything in storage that isn't a session entry. */
 const getHistory = () => { const h = store.get(HKEY); return Array.isArray(h) ? h.filter(x => x && typeof x === "object" && !Array.isArray(x)) : []; };
 const allTime = () => Stats.compute(getRoster(), getHistory());
+// Exact 50¢ payouts alternate across the whole bank: count the ones in Past Sessions.
+Rounding.outside = () => demo && !sandbox ? 0 : getHistory().reduce((s, h) => s + (Array.isArray(h.events) ? Rounding.halfNet(h.events) : 0), 0);
 let viewRid = null; // player shown on the player page
 // Browser storage with an in-memory fallback, so the page still works where storage is blocked.
 const mem = {};
